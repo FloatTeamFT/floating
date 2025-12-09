@@ -7,6 +7,7 @@ const { feed, play, sleepAction, applyTick, normalizeState, DEFAULT_STATE } = re
 const { loadState, saveState } = require('./services/state-storage');
 const { sendMessage } = require('./services/chat-service');
 const { loadApiConfig, updateApiConfig: saveApiConfig, getConfigPath } = require('./services/api-config');
+const { createCronScheduler, startHttpTrigger } = require('./services/triggers');
 
 // electron-store 原始实例用于窗口位置等附加字段保存
 let store;
@@ -51,6 +52,8 @@ let moveDirection = 1; // 1 右 -1 左
 let autoMoveInterval;
 let sleepCheckInterval;
 let boundsSaveTimer = null;
+let cronScheduler;
+let stopHttpTrigger = null;
 
 function createWindow() {
     // 读取窗口位置
@@ -261,6 +264,35 @@ function startAutoMove() {
     }, 1800); // 增加间隔：1200ms -> 1800ms
 }
 
+function initTriggers() {
+    const enableCron = process.env.PET_CRON_TRIGGER_ENABLED === 'true';
+    const enableHttp = process.env.PET_HTTP_TRIGGER_ENABLED === 'true';
+
+    if (enableCron) {
+        cronScheduler = createCronScheduler();
+        cronScheduler.add('*/5 * * * *', 'broadcast-state', () => broadcastState());
+        cronScheduler.add('*/10 * * * *', 'persist-state', () => persistState());
+        cronScheduler.start();
+    }
+
+    if (enableHttp) {
+        const port = Number(process.env.PET_HTTP_TRIGGER_PORT || 3030);
+        const secret = process.env.PET_HTTP_TRIGGER_SECRET || '';
+        const host = process.env.PET_HTTP_TRIGGER_HOST || '127.0.0.1';
+        const { close } = startHttpTrigger({
+            port,
+            host,
+            secret,
+            handlers: {
+                'get-state': async () => petState,
+                'perform-action': async (payload = {}) => performAction(payload.name),
+                'chat': async (payload = {}) => chat(payload.message)
+            }
+        });
+        stopHttpTrigger = close;
+    }
+}
+
 function stopAutoMove() {
     if (autoMoveInterval) clearInterval(autoMoveInterval);
     autoMoveInterval = null;
@@ -340,6 +372,7 @@ app.whenReady().then(async () => {
     createTray();
     startDecayLoop();
     startAutoMove();
+    initTriggers();
 
     // 注册全局快捷键：Cmd+Ctrl+8 切换穿透
     globalShortcut.register('CommandOrControl+Ctrl+8', () => {
@@ -362,5 +395,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
     // 注销所有快捷键
     globalShortcut.unregisterAll();
+    if (cronScheduler) cronScheduler.stop();
+    if (stopHttpTrigger) stopHttpTrigger();
 });
 

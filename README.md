@@ -52,3 +52,33 @@
 pnpm install
 pnpm start
 ```
+
+## API Key 配置
+
+聊天依赖 `data/petAPI.json` 中的密钥配置。首次运行会在用户数据目录（`app.getPath('userData')/data`，如 Windows 下 `C:\\Users\\<你>/AppData/Roaming/floating/data`）创建文件。
+
+1. 创建或编辑 `petAPI.json`，内容示例：
+
+```json
+{
+    "apiKey": "sk-xxxx",
+    "baseURL": "https://api.openai.com/v1",
+    "model": "gpt-3.5-turbo"
+}
+```
+
+2. 重新启动应用后生效。未配置 `apiKey` 时调用聊天会提示需要密钥。
+
+## 触发器（Cron / HTTP）
+
+触发器默认关闭，通过环境变量启用：
+
+- `PET_CRON_TRIGGER_ENABLED=true`：开启内置 cron 任务（每 5 分钟广播状态、每 10 分钟持久化状态）。支持标准 5 字段表达式，示例 `*/5 * * * *`。
+- `PET_HTTP_TRIGGER_ENABLED=true`：开启 HTTP 触发，默认监听 `http://127.0.0.1:3030`。
+    - 可选：`PET_HTTP_TRIGGER_PORT`、`PET_HTTP_TRIGGER_HOST`、`PET_HTTP_TRIGGER_SECRET`（匹配请求头 `X-Trigger-Secret`）。
+    - 接口：
+        - `GET /health`：健康检查。
+        - `POST /trigger`，Body JSON：
+            - `{ "action": "get-state" }`
+            - `{ "action": "perform-action", "payload": { "name": "feed" } }`
+            - `{ "action": "chat", "payload": { "message": "hi" } }`
