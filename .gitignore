@@ -5,3 +5,7 @@ dist/
 # 敏感配置文件
 data/*
 release/
+
+.baidu-cc
+.claude
+.comate
